@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 //! Shows a live `WKWebView` composited into a GPUI window on macOS.
 //!
 //! Things to try:
@@ -567,5 +569,5 @@ fn main() {
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
-    eprintln!("Native views are only composited on macOS.");
+    eprintln!("This example shows AppKit views, so it only runs on macOS.");
 }

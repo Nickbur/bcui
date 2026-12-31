@@ -1,3 +1,5 @@
+# Changed by Mykola Burakov for bcui; the git history has every change.
+
 [package]
 name = "gpui"
 version = "0.3.0"
@@ -214,6 +216,10 @@ path = "examples/native_view.rs"
 [[example]]
 name = "native_view_appkit_field"
 path = "examples/native_view_appkit_field.rs"
+
+[[example]]
+name = "native_view_win32_edit"
+path = "examples/native_view_win32_edit.rs"
 
 [[example]]
 name = "hello_world"

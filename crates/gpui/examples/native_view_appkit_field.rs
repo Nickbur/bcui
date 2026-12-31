@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 //! Shows that an AppKit control outside GPUI keeps keyboard input beside a native view.
 //!
 //! The window holds a `WKWebView` and, in its top right corner, an `NSTextView`
@@ -222,5 +224,5 @@ fn main() {
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
-    eprintln!("Native views are only composited on macOS.");
+    eprintln!("This example shows AppKit views, so it only runs on macOS.");
 }

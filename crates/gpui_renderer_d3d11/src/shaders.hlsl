@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 cbuffer GlobalParams: register(b0) {
     float4 gamma_ratios;
     float2 global_viewport_size;
@@ -1417,4 +1419,30 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
     color.a *= input.opacity * saturate(0.5 - distance);
     return color;
+}
+
+/*
+**
+**              Native views
+**
+*/
+
+struct NativeViewBounds {
+    Bounds bounds;
+    Bounds content_mask;
+};
+
+StructuredBuffer<NativeViewBounds> native_views: register(t1);
+
+float4 native_view_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID): SV_Position {
+    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+    NativeViewBounds native_view = native_views[batch_start_index + instance_id];
+    ClippedVertex vertex = clip_to_mask(unit_vertex, native_view.bounds, native_view.content_mask);
+    return to_device_position_impl(vertex.position);
+}
+
+// Drawn without blending, so the window's content becomes transparent here
+// and the native view composited beneath it shows through.
+float4 native_view_fragment(float4 position: SV_Position): SV_Target {
+    return float4(0.0, 0.0, 0.0, 0.0);
 }

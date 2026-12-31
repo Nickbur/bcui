@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
 use std::{
@@ -5,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SHADER_MODULES: [&str; 8] = [
+const SHADER_MODULES: [&str; 9] = [
     "quad",
     "opaque_quad",
     "shadow",
@@ -14,6 +16,7 @@ const SHADER_MODULES: [&str; 8] = [
     "monochrome_sprite",
     "subpixel_sprite",
     "polychrome_sprite",
+    "native_view",
 ];
 
 /// Pairs of (entry point suffix, compiled file suffix).

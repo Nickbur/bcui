@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 #[cfg(feature = "d3d11")]
 pub(crate) use gpui_renderer_d3d11::{
     D3D11Renderer as GraphicsRenderer, D3D11Session as GraphicsSession,
@@ -50,6 +52,10 @@ mod unavailable {
         }
 
         pub(crate) fn mark_drawable(&mut self) {
+            match *self {}
+        }
+
+        pub(crate) fn compose_above_child_windows(&mut self) -> Result<()> {
             match *self {}
         }
 
