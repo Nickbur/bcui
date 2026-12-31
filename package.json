@@ -1,0 +1,16 @@
+{
+    "name": "bcui",
+    "private": true,
+    "version": "0.3.0",
+    "license": "Apache-2.0",
+    "type": "module",
+    "description": "Command list for bcui, a fork of GPUI with a short set of patches on top of each release.",
+    "scripts": {
+        "fix": "cargo fmt --all",
+        "build": "node scripts/unslop-check.mjs && cargo fmt --all --check && cargo clippy --locked --workspace --all-targets --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit -- -D warnings && cargo nextest run --locked --workspace --no-fail-fast --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit && cargo test --locked --workspace --doc --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit",
+        "re-install-deps": "cargo clean && cargo build"
+    },
+    "engines": {
+        "node": ">=24.16.0"
+    }
+}

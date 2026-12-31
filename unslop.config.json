@@ -1,0 +1,18 @@
+{
+    "roots": [
+        ".github",
+        "BCUI.md",
+        "package.json",
+        "scripts",
+        "crates/gpui/examples/backdrop_blur.rs",
+        "crates/gpui/src/app/quit_request.rs",
+        "crates/gpui_platform/tests",
+        "crates/gpui_platform_macos/src/platform/quit_request.rs",
+        "crates/gpui_platform_macos/tests"
+    ],
+    "extensions": [".mjs", ".json", ".md", ".yml", ".rs"],
+    "exclude": [],
+    "copy": [".github", "BCUI.md"],
+    "allowWords": [],
+    "allowedFonts": []
+}

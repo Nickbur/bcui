@@ -1,0 +1,51 @@
+# The same gate as `npm run build`, on the two systems my apps run on. GPUI's own
+# workflows are left out: they run on Zed Industries' machines.
+name: CI
+
+on:
+    push:
+        branches: [main, develop]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    build:
+        name: Build (${{ matrix.os }})
+        # A pull request from develop holds what the push to develop has checked already.
+        if: github.event.pull_request.head.label != format('{0}:develop', github.repository_owner)
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [windows-latest, macos-latest]
+        runs-on: ${{ matrix.os }}
+        env:
+            CARGO_INCREMENTAL: '0'
+            CARGO_NEXTEST_VERSION: 0.9.154
+            # Reports an entity that a test leaves alive.
+            GPUI_LEAK_DETECTION: '1'
+        steps:
+            - uses: actions/checkout@v7
+
+            # `rust-toolchain.toml` names the version and its components.
+            - name: Rust
+              run: rustup toolchain install
+
+            - uses: Swatinem/rust-cache@v2
+
+            # The cache above keeps the installed binary.
+            - name: cargo-nextest
+              shell: bash
+              run: cargo install cargo-nextest --version "$CARGO_NEXTEST_VERSION" --locked
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+
+            - name: Build
+              run: npm run build
