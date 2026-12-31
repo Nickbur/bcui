@@ -1,3 +1,5 @@
+# Changed by Mykola Burakov for bcui; the git history has every change.
+
 [package]
 name = "gpui_platform_macos"
 version = "0.3.0"
@@ -13,6 +15,10 @@ workspace = true
 [lib]
 path = "src/gpui_platform_macos.rs"
 doctest = false
+
+[[test]]
+name = "quit_request"
+harness = false
 
 [features]
 default = ["gpui/default"]

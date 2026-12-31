@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 use crate::{
     ActivityGuard, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor, ClipboardItem,
     CursorStyle, DevicePixels, DummyKeyboardMapper, ForegroundExecutor, Keymap, OwnedMenu,
@@ -57,6 +59,8 @@ pub(crate) struct TestPlatform {
     weak: Weak<Self>,
     menus: RefCell<Vec<OwnedMenu>>,
     pub(crate) app_lifecycle_callback: RefCell<Option<Box<dyn FnMut(AppLifecyclePhase)>>>,
+    quit_requested_callback: RefCell<Option<Box<dyn FnMut(crate::QuitRequest) -> bool>>>,
+    quit_count: Cell<usize>,
     pub(crate) memory_warning_callback: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
@@ -267,8 +271,25 @@ impl TestPlatform {
             headless_renderer_factory,
             menus: Default::default(),
             app_lifecycle_callback: Default::default(),
+            quit_requested_callback: Default::default(),
+            quit_count: Default::default(),
             memory_warning_callback: Default::default(),
         })
+    }
+
+    /// Asks the app to quit, as the system does, and returns its answer.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn request_quit(&self, request: crate::QuitRequest) -> bool {
+        match self.quit_requested_callback.borrow_mut().as_mut() {
+            Some(callback) => callback(request),
+            None => true,
+        }
+    }
+
+    /// How many times the app has called [`App::quit`](crate::App::quit).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn quit_count(&self) -> usize {
+        self.quit_count.get()
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -533,7 +554,9 @@ impl Platform for TestPlatform {
         unimplemented!()
     }
 
-    fn quit(&self) {}
+    fn quit(&self) {
+        self.quit_count.set(self.quit_count.get() + 1);
+    }
 
     fn restart(&self, path: Option<PathBuf>, arguments: Vec<std::ffi::OsString>) {
         if let Some(tx) = self.expect_restart.take() {
@@ -698,6 +721,10 @@ impl Platform for TestPlatform {
 
     fn on_reopen(&self, _callback: Box<dyn FnMut()>) {
         unimplemented!()
+    }
+
+    fn on_quit_requested(&self, callback: Box<dyn FnMut(crate::QuitRequest) -> bool>) {
+        *self.quit_requested_callback.borrow_mut() = Some(callback);
     }
 
     fn on_system_sleep(&self, _callback: Box<dyn FnMut()>) {}

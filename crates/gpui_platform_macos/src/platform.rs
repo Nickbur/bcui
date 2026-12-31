@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 use crate::{
     AppleActivity, AppleDispatcher, BoolExt, MacDisplay, MacKeyboardLayout, MacKeyboardMapper,
     MacWindow, events::key_to_menu_equivalent, main_thread_marker, ns_string,
@@ -59,6 +61,8 @@ use std::{
 };
 use strum::IntoEnumIterator as _;
 
+mod quit_request;
+
 const MAC_PLATFORM_IVAR: &CStr = c"platform";
 static mut APP_CLASS: *const AnyClass = ptr::null();
 static mut APP_DELEGATE_CLASS: *const AnyClass = ptr::null();
@@ -89,6 +93,10 @@ unsafe fn build_classes() {
             decl.add_method(
                 sel!(applicationShouldHandleReopen:hasVisibleWindows:),
                 should_handle_reopen as extern "C-unwind" fn(_, Sel, *mut AnyObject, Bool) -> Bool,
+            );
+            decl.add_method(
+                sel!(applicationShouldTerminate:),
+                quit_request::should_terminate as extern "C-unwind" fn(_, Sel, *mut AnyObject) -> _,
             );
             decl.add_method(
                 sel!(applicationWillTerminate:),
@@ -185,6 +193,9 @@ pub(crate) struct MacPlatformState {
     on_system_wake: Option<Box<dyn FnMut()>>,
     system_power_observers_registered: bool,
     quit: Option<Box<dyn FnMut() -> bool>>,
+    quit_requested: Option<quit_request::QuitRequested>,
+    /// Whether the app itself has decided to quit, which nothing asks about.
+    quitting: bool,
     menu_command: Option<Box<dyn FnMut(&dyn Action)>>,
     validate_menu_command: Option<Box<dyn FnMut(&dyn Action) -> bool>>,
     will_open_menu: Option<Box<dyn FnMut()>>,
@@ -248,6 +259,8 @@ impl MacPlatform {
             find_pasteboard: Pasteboard::find(),
             reopen: None,
             quit: None,
+            quit_requested: None,
+            quitting: false,
             menu_command: None,
             validate_menu_command: None,
             will_open_menu: None,
@@ -586,6 +599,7 @@ impl Platform for MacPlatform {
         // this, we make quitting the application asynchronous so that we aren't holding borrows to
         // the app state on the stack when we actually terminate the app.
 
+        self.0.lock().quitting = true;
         unsafe {
             DispatchQueue::main().exec_async_f(ptr::null_mut(), quit);
         }
@@ -1042,6 +1056,10 @@ impl Platform for MacPlatform {
 
     fn on_quit(&self, callback: Box<dyn FnMut() -> bool>) {
         self.0.lock().quit = Some(callback);
+    }
+
+    fn on_quit_requested(&self, callback: Box<dyn FnMut(gpui::QuitRequest) -> bool>) {
+        self.0.lock().quit_requested = Some(Rc::new(std::cell::RefCell::new(callback)));
     }
 
     fn on_reopen(&self, callback: Box<dyn FnMut()>) {

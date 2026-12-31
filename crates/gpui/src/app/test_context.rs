@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 use crate::{
     Action, AnyView, AnyWindowHandle, App, AppCell, AppContext, AsyncApp, AvailableSpace,
     BackgroundExecutor, BorrowAppContext, Bounds, Capslock, ClipboardItem, Decorations, DisplayId,
@@ -262,6 +264,17 @@ impl TestAppContext {
     /// Register cleanup to run when the test ends.
     pub fn on_quit(&mut self, f: impl FnOnce() + 'static) {
         self.on_quit.borrow_mut().push(Box::new(f));
+    }
+
+    /// Asks the app to quit, as the system does, and returns the answer of the
+    /// callback given to [`App::on_quit_requested`].
+    pub fn simulate_quit_request(&self, request: crate::QuitRequest) -> bool {
+        self.test_platform.request_quit(request)
+    }
+
+    /// How many times the app has called [`App::quit`].
+    pub fn quit_count(&self) -> usize {
+        self.test_platform.quit_count()
     }
 
     /// Schedules all windows to be redrawn on the next effect cycle.

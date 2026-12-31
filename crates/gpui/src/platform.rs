@@ -499,6 +499,9 @@ pub trait Platform: 'static {
 
     fn on_quit(&self, callback: Box<dyn FnMut() -> bool>);
     fn on_reopen(&self, callback: Box<dyn FnMut()>);
+    /// Registers the answer to a request to quit that comes from outside the
+    /// app. See [`App::on_quit_requested`](crate::App::on_quit_requested).
+    fn on_quit_requested(&self, _callback: Box<dyn FnMut(crate::QuitRequest) -> bool>) {}
     /// Registers the callback invoked when the system is about to sleep.
     fn on_system_sleep(&self, callback: Box<dyn FnMut()>);
     /// Registers the callback invoked when the system resumes from sleep.
