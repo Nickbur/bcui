@@ -1442,7 +1442,13 @@ extern "C-unwind" fn should_handle_reopen(
     _: *mut AnyObject,
     has_open_windows: Bool,
 ) -> Bool {
-    if !has_open_windows.as_bool() {
+    // The windows of a hidden app count as visible, and opening an app again
+    // doesn't always bring it to the front: macOS may keep another one there.
+    let is_active: Bool = unsafe {
+        let app: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
+        msg_send![app, isActive]
+    };
+    if !has_open_windows.as_bool() || !is_active.as_bool() {
         let platform = unsafe { get_mac_platform(this) };
         let mut lock = platform.0.lock();
         if let Some(mut callback) = lock.reopen.take() {
