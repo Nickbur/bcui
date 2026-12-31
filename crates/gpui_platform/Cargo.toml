@@ -1,3 +1,5 @@
+# Changed by Mykola Burakov for bcui; the git history has every change.
+
 [package]
 name = "gpui_platform"
 version = "0.3.0"
@@ -27,6 +29,10 @@ screen-capture = ["gpui/screen-capture", "gpui_platform_macos/screen-capture", "
 runtime_shaders = ["gpui_platform_macos/runtime_shaders", "gpui_platform_ios/runtime_shaders"]
 wayland = ["gpui_platform_linux/wayland"]
 x11 = ["gpui_platform_linux/x11"]
+
+[[test]]
+name = "native_view"
+required-features = ["test-support"]
 
 [[bench]]
 name = "atlas_upload"
@@ -70,6 +76,11 @@ gpui.workspace = true
 [dev-dependencies]
 bench_metrics = { path = "../../crates/bench_metrics", package = "gpui_bench_metrics" }
 criterion.workspace = true
+image.workspace = true
+
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+gpui_renderer_d3d11 = { workspace = true, features = ["test-support"] }
+windows.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui_platform_macos.workspace = true
