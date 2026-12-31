@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 use std::{
     collections::BinaryHeap,
     sync::Arc,
@@ -527,9 +529,12 @@ mod tests {
         let foreground = ForegroundExecutor::new(dispatcher.clone());
 
         let (sender, receiver) = futures::channel::oneshot::channel();
+        // The background task hands off only once the test releases it, so the
+        // handoff is still pending while `run_ready_main_tasks` runs.
+        let (release, released) = std::sync::mpsc::channel::<()>();
         background
             .spawn(async move {
-                thread::sleep(Duration::from_millis(10));
+                released.recv().ok();
                 sender.send(()).ok();
             })
             .detach();
@@ -548,6 +553,7 @@ mod tests {
         assert!(dispatcher.run_ready_main_tasks());
         assert!(!completed.load(Ordering::SeqCst));
 
+        release.send(()).unwrap();
         dispatcher.run_until_idle();
         assert!(completed.load(Ordering::SeqCst));
     }
@@ -559,9 +565,12 @@ mod tests {
         let foreground = ForegroundExecutor::new(dispatcher.clone());
 
         let (sender, receiver) = futures::channel::oneshot::channel();
+        // The background task hands off only once the foreground task is
+        // waiting for it, so `run_until_idle` has to wait for the handoff.
+        let (release, released) = std::sync::mpsc::channel::<()>();
         background
             .spawn(async move {
-                thread::sleep(Duration::from_millis(10));
+                released.recv().ok();
                 sender.send(()).ok();
             })
             .detach();
@@ -571,6 +580,7 @@ mod tests {
             .spawn({
                 let completed = completed.clone();
                 async move {
+                    release.send(()).ok();
                     receiver.await.ok();
                     completed.store(true, Ordering::SeqCst);
                 }
@@ -586,8 +596,11 @@ mod tests {
         let dispatcher = Arc::new(ThreadedDispatcher::new());
         let foreground = ForegroundExecutor::new(dispatcher.clone());
         let (sender, receiver) = futures::channel::oneshot::channel();
+        // The external thread wakes the task only once it is waiting, so
+        // `run_until` has to wait for a wake it doesn't track.
+        let (release, released) = std::sync::mpsc::channel::<()>();
         let sender_thread = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(10));
+            released.recv().ok();
             sender
                 .send(())
                 .expect("foreground receiver should remain alive");
@@ -598,6 +611,7 @@ mod tests {
             .spawn({
                 let completed = completed.clone();
                 async move {
+                    release.send(()).ok();
                     receiver
                         .await
                         .expect("external sender should deliver its wake");
@@ -698,23 +712,18 @@ mod tests {
         let dispatcher = Arc::new(ThreadedDispatcher::new());
         let background = BackgroundExecutor::new(dispatcher);
 
-        let fired = Arc::new(AtomicBool::new(false));
+        let (fired, fired_receiver) = std::sync::mpsc::channel();
         let timer = background.timer(Duration::from_millis(10));
         background
-            .spawn({
-                let fired = fired.clone();
-                async move {
-                    timer.await;
-                    fired.store(true, Ordering::SeqCst);
-                }
+            .spawn(async move {
+                timer.await;
+                fired.send(()).ok();
             })
             .detach();
 
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !fired.load(Ordering::SeqCst) && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(1));
-        }
-        assert!(fired.load(Ordering::SeqCst));
+        fired_receiver
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the timer should fire");
     }
 
     #[test]
