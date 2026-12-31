@@ -34,6 +34,10 @@ x11 = ["gpui_platform_linux/x11"]
 name = "native_view"
 required-features = ["test-support"]
 
+[[test]]
+name = "backdrop_blur"
+required-features = ["test-support"]
+
 [[bench]]
 name = "atlas_upload"
 harness = false

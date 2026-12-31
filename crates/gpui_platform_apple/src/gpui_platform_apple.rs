@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 #![cfg(any(target_os = "macos", target_os = "ios"))]
 //! Shared Apple rendering, task dispatch, and system services for GPUI.
 //!
@@ -9,6 +11,7 @@ mod dispatcher;
 pub mod display_link;
 pub mod keychain;
 mod metal_atlas;
+mod metal_blur;
 pub mod metal_renderer;
 pub mod process_info;
 

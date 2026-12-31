@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 use crate::{
     AbsoluteLength, AlignContent, AlignItems, AlignSelf, BorderStyle, CursorStyle, DefiniteLength,
     Display, Fill, FlexDirection, FlexWrap, Font, FontFeatures, FontStyle, FontWeight,
@@ -745,6 +747,15 @@ pub trait Styled: Sized {
     /// Sets the opacity of this element and its children.
     fn opacity(mut self, opacity: f32) -> Self {
         self.style().opacity = Some(opacity);
+        self
+    }
+
+    /// Blurs what was painted behind this element, within its bounds and
+    /// rounded corners, like CSS `backdrop-filter: blur()`. `radius` is the
+    /// Gaussian standard deviation. Give the element a translucent background
+    /// to tint the blurred backdrop.
+    fn backdrop_blur(mut self, radius: impl Into<crate::Pixels>) -> Self {
+        self.style().backdrop_blur = Some(radius.into());
         self
     }
 

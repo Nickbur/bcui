@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 #[cfg(feature = "profiler")]
 use crate::DebugFrameOverlayMode;
 #[cfg(any(feature = "inspector", debug_assertions))]
@@ -5392,6 +5394,45 @@ impl Window {
                 pad: 0,
             });
         }
+    }
+
+    /// Blurs what was painted earlier beneath `bounds`, rounded to
+    /// `corner_radii`, like CSS `backdrop-filter: blur()`. `radius` is the
+    /// Gaussian standard deviation. Paint an element's background after this to
+    /// tint the blurred backdrop. A radius of zero or less paints nothing.
+    ///
+    /// The blurred area is drawn opaque, even where nothing was painted behind
+    /// it in a window with a transparent background.
+    ///
+    /// This method should only be called as part of the paint phase of element drawing.
+    pub fn paint_backdrop_blur(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        radius: Pixels,
+    ) {
+        self.invalidator.debug_assert_paint();
+
+        if radius <= px(0.) {
+            return;
+        }
+        let opacity = self.element_opacity();
+        if opacity <= 0. {
+            return;
+        }
+        let snapped_bounds = self.snap_bounds(bounds);
+        if snapped_bounds.is_empty() {
+            return;
+        }
+        self.next_frame.scene.insert_primitive(crate::BackdropBlur {
+            order: 0,
+            sigma: radius.scale(self.scale_factor()),
+            bounds: snapped_bounds,
+            content_mask: self.snapped_content_mask(),
+            corner_radii: corner_radii.scale(self.scale_factor()),
+            opacity,
+            pad: 0,
+        });
     }
 
     /// Paint the inset shadows from `shadows` into the scene at the current z-index. Should

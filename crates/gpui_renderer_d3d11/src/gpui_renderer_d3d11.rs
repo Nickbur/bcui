@@ -1,6 +1,9 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 #![cfg(target_os = "windows")]
 
 mod directx_atlas;
+mod directx_blur;
 mod directx_devices;
 mod directx_renderer;
 

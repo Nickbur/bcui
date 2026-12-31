@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 use std::{
     hash::{Hash, Hasher},
     iter, mem,
@@ -290,6 +292,11 @@ pub struct Style {
 
     /// Box shadow of the element
     pub box_shadow: Vec<BoxShadow>,
+
+    /// Blurs what was painted behind the element, within its bounds and
+    /// rounded corners, before its background is painted. The value is the
+    /// Gaussian standard deviation, like CSS `backdrop-filter: blur()`.
+    pub backdrop_blur: Option<Pixels>,
 
     /// The text style of this element
     #[refineable]
@@ -710,6 +717,10 @@ impl Style {
 
         window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
 
+        if let Some(radius) = self.backdrop_blur {
+            window.paint_backdrop_blur(bounds, corner_radii, radius);
+        }
+
         let background_color = self.background.as_ref().and_then(Fill::color);
         if background_color.is_some_and(|color| !color.is_transparent()) {
             let mut border_color = match background_color {
@@ -806,6 +817,7 @@ impl Default for Style {
             border_style: BorderStyle::default(),
             corner_radii: Corners::default(),
             box_shadow: Default::default(),
+            backdrop_blur: None,
             text: TextStyleRefinement::default(),
             mouse_cursor: None,
             opacity: None,
@@ -1330,7 +1342,10 @@ impl From<Position> for taffy::style::Position {
 
 #[cfg(test)]
 mod tests {
-    use crate::{blue, green, px, red, yellow};
+    use crate::{
+        self as gpui, Context, IntoElement, ParentElement as _, Render, ScaledPixels,
+        TestAppContext, blue, div, green, px, red, white, yellow,
+    };
 
     use super::*;
 
@@ -1523,5 +1538,53 @@ mod tests {
             Some(FontWeight::SEMIBOLD),
             style.text_style().unwrap().font_weight
         );
+    }
+
+    struct BlurredPanel;
+
+    impl Render for BlurredPanel {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .bg(red())
+                .child(
+                    div()
+                        .size(px(40.))
+                        .rounded(px(8.))
+                        .bg(white().opacity(0.5))
+                        .backdrop_blur(px(6.))
+                        .opacity(0.5),
+                )
+                .child(div().size(px(40.)).backdrop_blur(px(0.)))
+        }
+    }
+
+    #[gpui::test]
+    fn backdrop_blur_is_painted_under_the_background_of_its_element(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| BlurredPanel);
+        cx.run_until_parked();
+        window
+            .update(cx, |_, window, _| {
+                let scale = window.scale_factor();
+                let scene = &window.rendered_frame.scene;
+                // A rounded background can be painted as several quads.
+                let [root, panel @ ..] = scene.quads.as_slice() else {
+                    panic!("nothing was painted");
+                };
+                assert!(!panel.is_empty());
+                // The second child has no radius, so it paints no blur.
+                let [blur] = scene.backdrop_blurs.as_slice() else {
+                    panic!("expected one blur, got {:?}", scene.backdrop_blurs);
+                };
+                assert!(root.order <= blur.order);
+                for quad in panel {
+                    assert!(blur.order < quad.order);
+                    assert_eq!(blur.bounds, quad.bounds);
+                }
+                assert_eq!(blur.corner_radii, Corners::all(ScaledPixels(8. * scale)));
+                assert_eq!(blur.sigma, ScaledPixels(6. * scale));
+                assert_eq!(blur.opacity, 0.5);
+            })
+            .unwrap();
     }
 }
