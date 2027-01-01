@@ -30,9 +30,9 @@ version. An app keeps depending on `gpui` 0.3.0, or on something built on it suc
 
 ```toml
 [patch.crates-io]
-gpui = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui-macros = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
+gpui = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui-macros = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
 ```
 
 [BCUI.md](../BCUI.md#connecting-an-app) has the full list of 18 crates. A published tag never moves.

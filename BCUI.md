@@ -14,7 +14,7 @@ How this fork is put together, what each patch is for, and how to move it to a n
 
 ## Patches
 
-| Commit subject                                                   | Remove when a GPUI release                       |
+| Commit subject                                                   | Compare when a GPUI release                      |
 | ---------------------------------------------------------------- | ------------------------------------------------ |
 | `feat(windows): composite native views beneath GPUI content`     | has `NativeView` on Windows                      |
 | `feat(macos): let the app answer a request to quit from outside` | lets an app refuse `applicationShouldTerminate:` |
@@ -101,7 +101,8 @@ correct the flag in paint, comes from the branch `fix/hover-styles-follow-hit-te
    `Added to bcui by Mykola Burakov; not part of GPUI.` or names the pull request it is from.
 3. For code from a pull request name the pull request, its commit and its author in the commit message and in the
    section below the table.
-4. Add a row to the table above and a section with the reason, the limits and the condition for removing it.
+4. Add a row to the table above and a section with the reason and the limits. The condition in the row says from which
+   release on GPUI may have its own answer to the problem.
 
 ## Moving to a new GPUI release
 
@@ -109,9 +110,9 @@ Move when GPUI Kit does. A patched crate is used only if its version is the one 
 1.2.0), so a fork that is ahead of GPUI Kit replaces nothing, and Cargo only warns that the patch was not used.
 
 1. Fetch the release: `git fetch upstream tag v<new>`. Read its `RELEASE_NOTES.md` and compare it with the table of
-   patches.
-2. In `develop`, `git revert` every patch that the release makes needless, and every patch from a pull request that has a
-   newer version fitting the release better. Start with the newest one: where a later patch touches the same lines, the
+   patches. For every patch whose condition is met, [choose which version stays](#a-patch-or-gpuis-own-version).
+2. In `develop`, `git revert` every patch that gives way to GPUI's version, and every patch from a pull request that has
+   a newer version fitting the release better. Start with the newest one: where a later patch touches the same lines, the
    revert of an earlier one stops on a conflict.
 3. Put the files of the release on top of the previous `GPUI <old>` commit and merge them:
 
@@ -123,14 +124,30 @@ Move when GPUI Kit does. A patched crate is used only if its version is the one 
 
    A conflict is a place that both GPUI and a patch changed. `.github` stays mine:
    `git rm -rqf .github && git checkout HEAD -- .github`. So do `.gitattributes` and `.editorconfig`.
-4. Add the newer versions of the patches taken out in step 2, a commit each. Change the versions in `package.json`, in
-   `.github/README.md` and here.
+4. Add the newer versions of the patches taken out in step 2, a commit each, and the tests of those that gave way to
+   GPUI's version. Change the versions in `package.json`, in `.github/README.md` and here.
 5. Compare the crates in the new `Cargo.toml` with the list below. A new crate that GPUI Kit pulls in needs a line too:
    without it an app would build two copies of GPUI.
 6. Run the checks below, push `develop` and wait until CI is green on macOS and Windows. Merge it into `main` through a
    pull request, wait for CI there too, then tag that commit and push the tag by its name.
 7. Move the apps one by one: the version of GPUI Kit, the tag, `cargo update`, the third-party notices, the app's own
    build, and a look at its windows next to screenshots taken before the move.
+
+### A patch or GPUI's own version
+
+When a release solves the same problem as a patch, the tests of the patch decide which version stays.
+
+1. Check out the release next to the fork: `git worktree add ../gpui-<new> v<new>`. Copy the tests of the patch there and
+   run them on GPUI's code. Where a call has a new name or other arguments, change the call, never what the test expects.
+2. All of them pass: GPUI's version stays. If it is worse for my apps in something the tests don't cover, such as speed,
+   show that with a test or a measurement first, and write it into the section of the patch.
+3. One of them fails: keep the patch, or take GPUI's version and add what it lacks as a smaller patch.
+
+The revert of a patch takes its tests away too. Put them back as a commit of their own with a row in the table: they show
+when a later release breaks what my apps rely on. A patch that only changes GPUI's tests has nothing to compare. It goes
+once the release contains its commit.
+
+Every patch has to be put on top again with each release, so keep one only where it is clearly better.
 
 ## Checks
 
@@ -178,24 +195,24 @@ All 18 crates have to come from the same place:
 
 ```toml
 [patch.crates-io]
-gpui = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui-macros = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_derive_refineable = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_http_client = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform_apple = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform_ios = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform_linux = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform_macos = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform_web = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform_windows = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_refineable = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_renderer_d3d11 = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_renderer_wgpu = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_scheduler = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_shared_string = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_sum_tree = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_util = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
+gpui = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui-macros = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_derive_refineable = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_http_client = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform_apple = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform_ios = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform_linux = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform_macos = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform_web = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform_windows = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_refineable = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_renderer_d3d11 = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_renderer_wgpu = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_scheduler = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_shared_string = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_sum_tree = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_util = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
 ```
 
 To try a change to bcui in an app before it is tagged, replace the source with a path to the crate, for example
