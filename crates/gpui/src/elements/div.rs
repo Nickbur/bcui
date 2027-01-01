@@ -1,3 +1,5 @@
+// Changed by Mykola Burakov for bcui; the git history has every change.
+
 //! Div is the central, reusable element that most GPUI trees will be built from.
 //! It functions as a container for other elements, and provides a number of
 //! useful features for laying out and styling its children as well as binding
@@ -2872,7 +2874,7 @@ impl Interactivity {
     fn paint_mouse_listeners(
         &mut self,
         hitbox: &Hitbox,
-        element_state: Option<&mut InteractiveElementState>,
+        mut element_state: Option<&mut InteractiveElementState>,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -2963,51 +2965,52 @@ impl Interactivity {
             })
         }
 
-        if self.hover_style.is_some()
-            || self.base_style.mouse_cursor.is_some()
-            || cx.active_drag.is_some() && !self.drag_over_styles.is_empty()
+        if let Some(element_state) = element_state.as_deref_mut()
+            && let Some(hover_state) = element_state.hover_state.clone()
         {
-            let hitbox = hitbox.clone();
-            let hover_state = self.hover_style.as_ref().and_then(|_| {
-                element_state
-                    .as_ref()
-                    .and_then(|state| state.hover_state.as_ref())
-                    .cloned()
-            });
             let current_view = window.current_view();
+            let pointer = window.mouse_position();
+            let touch = window.last_input_was_touch();
+            let corrections = &mut element_state.hover_corrections;
 
-            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
-                let hovered = hitbox.is_hovered(window);
-                let was_hovered = hover_state
-                    .as_ref()
-                    .is_some_and(|state| state.borrow().element);
-                if phase == DispatchPhase::Capture && hovered != was_hovered {
-                    if let Some(hover_state) = &hover_state {
-                        hover_state.borrow_mut().element = hovered;
-                        cx.notify(current_view);
-                    }
+            // An element can drop its hover style for a while, as a selected menu item does. One
+            // that was hovered then is still followed, or it would come back as hovered.
+            let has_hover_style = self.hover_style.is_some();
+            if has_hover_style || hover_state.borrow().element {
+                let hovered = !touch && hitbox.is_hovered(window);
+                let element = &mut hover_state.borrow_mut().element;
+                if corrections.element.correct(element, hovered, pointer) && has_hover_style {
+                    window.defer(cx, move |_, cx| cx.notify(current_view));
                 }
-            });
-        }
 
-        if let Some(group_hover) = self.group_hover_style.as_ref() {
-            if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, cx) {
-                let hover_state = element_state
-                    .as_ref()
-                    .and_then(|element| element.hover_state.as_ref())
-                    .cloned();
-                let current_view = window.current_view();
-
+                let hitbox = hitbox.clone();
+                let hover_state = hover_state.clone();
                 window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
-                    let group_hovered = group_hitbox_id.is_hovered(window);
-                    let was_group_hovered = hover_state
-                        .as_ref()
-                        .is_some_and(|state| state.borrow().group);
-                    if phase == DispatchPhase::Capture && group_hovered != was_group_hovered {
-                        if let Some(hover_state) = &hover_state {
-                            hover_state.borrow_mut().group = group_hovered;
+                    let hovered = hitbox.is_hovered(window);
+                    if phase == DispatchPhase::Capture && hovered != hover_state.borrow().element {
+                        hover_state.borrow_mut().element = hovered;
+                        if has_hover_style {
                             cx.notify(current_view);
                         }
+                    }
+                });
+            }
+
+            if let Some(group_hover) = self.group_hover_style.as_ref()
+                && let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, cx)
+            {
+                let hovered = !touch && group_hitbox_id.is_hovered(window);
+                let group = &mut hover_state.borrow_mut().group;
+                if corrections.group.correct(group, hovered, pointer) {
+                    window.defer(cx, move |_, cx| cx.notify(current_view));
+                }
+
+                let hover_state = hover_state.clone();
+                window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                    let hovered = group_hitbox_id.is_hovered(window);
+                    if phase == DispatchPhase::Capture && hovered != hover_state.borrow().group {
+                        hover_state.borrow_mut().group = hovered;
+                        cx.notify(current_view);
                     }
                 });
             }
@@ -3734,6 +3737,7 @@ pub struct InteractiveElementState {
     pub(crate) focus_handle: Option<FocusHandle>,
     pub(crate) clicked_state: Option<Rc<RefCell<ElementClickedState>>>,
     pub(crate) hover_state: Option<Rc<RefCell<ElementHoverState>>>,
+    hover_corrections: ElementHoverCorrections,
     pub(crate) hover_listener_state: Option<Rc<RefCell<bool>>>,
     pub(crate) pending_mouse_down: Option<Rc<RefCell<Option<MouseDownEvent>>>>,
     /// Set to the window's [`focus_generation`](crate::Window::focus_generation)
@@ -3766,6 +3770,48 @@ pub struct ElementClickedState {
 impl ElementClickedState {
     fn is_clicked(&self) -> bool {
         self.group || self.element
+    }
+}
+
+/// The corrections of both flags of an [`ElementHoverState`].
+#[derive(Default)]
+struct ElementHoverCorrections {
+    group: HoverCorrections,
+    element: HoverCorrections,
+}
+
+/// Keeps a stored hover flag in step with the hit test.
+///
+/// Paint reads the hit test of its frame. Layout runs before there is one, so it reads the flag,
+/// which mouse moves set. The hit test also changes without a move: a list scrolls, an element
+/// moves or is covered, a key is pressed. Paint then corrects the flag for the layout of the next
+/// frame.
+#[derive(Default)]
+struct HoverCorrections {
+    /// Where the pointer was at the last correction.
+    pointer: Point<Pixels>,
+    /// How many corrections were made since the flag last was right or the pointer moved.
+    count: u8,
+}
+
+impl HoverCorrections {
+    /// A row that scrolls past a still pointer needs two, on and off. A hover style that moves its
+    /// element from under the pointer would go on forever, and after two it ends up without hover.
+    const MAX: u8 = 2;
+
+    /// Sets `flag` to `hovered`, the answer of the hit test. Returns whether another frame has to
+    /// be laid out with it.
+    fn correct(&mut self, flag: &mut bool, hovered: bool, pointer: Point<Pixels>) -> bool {
+        if *flag == hovered || self.pointer != pointer {
+            self.pointer = pointer;
+            self.count = 0;
+        }
+        if *flag == hovered || self.count == Self::MAX {
+            return false;
+        }
+        *flag = hovered;
+        self.count += 1;
+        true
     }
 }
 
@@ -4673,6 +4719,204 @@ mod tests {
         assert_eq!(render_count.get(), initial_render_count + 2);
         assert_eq!(anonymous_paint_count.get(), 1);
         assert_eq!(stateful_width.get(), px(10.));
+    }
+
+    /// A 20px square that `hover` or `group_hover` widens to 40px. Layout decides the width, as it
+    /// does the text color that children inherit, and reads the stored hover state for it.
+    struct LaidOutHoverTestView {
+        left: Pixels,
+        group: bool,
+        /// Whether the square has its hover style now.
+        styled: bool,
+        /// The width in every frame.
+        widths: Rc<RefCell<Vec<Pixels>>>,
+    }
+
+    impl Render for LaidOutHoverTestView {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            let widths = self.widths.clone();
+            let (styled, group) = (self.styled, self.group);
+            div().relative().size_full().child(
+                div()
+                    .absolute()
+                    .left(self.left)
+                    .top_0()
+                    .size(px(20.))
+                    .group("laid-out-hover")
+                    .child(
+                        div()
+                            .id("square")
+                            .size(px(20.))
+                            .on_click(|_, _, _| {})
+                            .when(styled && !group, |square| {
+                                square.hover(|style| style.w(px(40.)))
+                            })
+                            .when(styled && group, |square| {
+                                square.group_hover("laid-out-hover", |style| style.w(px(40.)))
+                            })
+                            .child(
+                                canvas(
+                                    move |bounds, _, _| widths.borrow_mut().push(bounds.size.width),
+                                    |_, _, _, _| {},
+                                )
+                                .size_full(),
+                            ),
+                    ),
+            )
+        }
+    }
+
+    const ON_SQUARE: Point<Pixels> = point(px(60.), px(10.));
+
+    /// The window of a [`LaidOutHoverTestView`]. After each step a test window draws frames until
+    /// nothing asks for another one.
+    struct LaidOutHoverTest<'a> {
+        window: crate::WindowHandle<LaidOutHoverTestView>,
+        widths: Rc<RefCell<Vec<Pixels>>>,
+        cx: &'a mut TestAppContext,
+    }
+
+    impl<'a> LaidOutHoverTest<'a> {
+        /// The pointer rests on the square.
+        fn new(group: bool, cx: &'a mut TestAppContext) -> Self {
+            let widths = Rc::<RefCell<Vec<Pixels>>>::default();
+            let window = cx.add_window({
+                let widths = widths.clone();
+                move |_, _| LaidOutHoverTestView {
+                    // Clear of the origin, where a test window has the pointer before any move.
+                    left: px(50.),
+                    group,
+                    styled: true,
+                    widths,
+                }
+            });
+            let mut test = Self { window, widths, cx };
+            test.change(|_| {});
+            assert_eq!(test.width(), px(20.), "before any move");
+            test.move_mouse(ON_SQUARE);
+            assert_eq!(test.width(), px(40.), "hovered");
+            test
+        }
+
+        /// The width in the last frame.
+        fn width(&self) -> Pixels {
+            *self.widths.borrow().last().unwrap()
+        }
+
+        /// Changes the view and returns the width in the first frame after it.
+        fn change(&mut self, change: impl FnOnce(&mut LaidOutHoverTestView)) -> Pixels {
+            self.widths.borrow_mut().clear();
+            self.window
+                .update(self.cx, |view, _, cx| {
+                    change(view);
+                    cx.notify();
+                })
+                .unwrap();
+            self.widths.borrow()[0]
+        }
+
+        fn move_mouse(&mut self, position: Point<Pixels>) {
+            self.cx
+                .update_window(self.window.into(), |_, window, cx| {
+                    window.simulate_mouse_move(position, cx)
+                })
+                .unwrap();
+        }
+    }
+
+    #[gpui::test]
+    fn laid_out_hover_styles_follow_an_element_that_moves_under_a_still_pointer(
+        cx: &mut TestAppContext,
+    ) {
+        for group in [false, true] {
+            let mut test = LaidOutHoverTest::new(group, cx);
+            test.change(|view| view.left = px(200.));
+            assert_eq!(test.width(), px(20.), "group: {group}, moved away");
+            test.change(|view| view.left = px(50.));
+            assert_eq!(test.width(), px(40.), "group: {group}, moved back");
+        }
+    }
+
+    /// Like a row of a list that scrolls fast: under the pointer for a single frame.
+    #[gpui::test]
+    fn laid_out_hover_styles_follow_an_element_that_only_passes_the_pointer(
+        cx: &mut TestAppContext,
+    ) {
+        for group in [false, true] {
+            let test = LaidOutHoverTest::new(group, cx);
+            let view = test.window.root(test.cx).unwrap();
+            test.cx
+                .update_window(test.window.into(), |_, window, cx| {
+                    for left in [200., 50., 200.] {
+                        view.update(cx, |view, _| view.left = px(left));
+                        window.draw(cx).clear(cx);
+                        if left == 200. {
+                            // Another frame in the same place, as when the list rests.
+                            window.draw(cx).clear(cx);
+                        }
+                    }
+                })
+                .unwrap();
+            assert_eq!(test.width(), px(20.), "group: {group}");
+        }
+    }
+
+    #[gpui::test]
+    fn laid_out_hover_styles_end_with_a_key_press(cx: &mut TestAppContext) {
+        for group in [false, true] {
+            let mut test = LaidOutHoverTest::new(group, cx);
+            test.cx.simulate_keystrokes(test.window.into(), "a");
+            assert_eq!(test.width(), px(20.), "group: {group}, key pressed");
+            test.move_mouse(ON_SQUARE + point(px(1.), px(0.)));
+            assert_eq!(test.width(), px(40.), "group: {group}, pointer moved");
+        }
+    }
+
+    /// Like a menu item that has no hover style while it is selected.
+    #[gpui::test]
+    fn a_hover_style_that_comes_back_knows_where_the_pointer_is(cx: &mut TestAppContext) {
+        let mut test = LaidOutHoverTest::new(false, cx);
+
+        assert_eq!(test.change(|view| view.styled = false), px(20.));
+        test.move_mouse(point(px(300.), px(300.)));
+        assert_eq!(test.change(|view| view.styled = true), px(20.), "away");
+
+        test.move_mouse(ON_SQUARE);
+        assert_eq!(test.change(|view| view.styled = false), px(20.));
+        assert_eq!(test.change(|view| view.styled = true), px(40.), "on it");
+    }
+
+    /// A square whose hover style moves it out from under the pointer.
+    struct HoverMovesAwayTestView {
+        frames: usize,
+    }
+
+    impl Render for HoverMovesAwayTestView {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            self.frames += 1;
+            assert!(self.frames < 20, "the window redraws in every frame");
+            div().relative().size_full().child(
+                div()
+                    .id("square")
+                    .absolute()
+                    .left(px(50.))
+                    .top_0()
+                    .size(px(20.))
+                    .hover(|style| style.left(px(200.))),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn a_hover_style_that_moves_its_element_away_settles(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| HoverMovesAwayTestView { frames: 0 });
+        cx.update_window(window.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.simulate_mouse_move(ON_SQUARE, cx);
+        })
+        .unwrap();
+        let frames = window.update(cx, |view, _, _| view.frames).unwrap();
+        assert!(frames > 2, "the hover style was laid out: {frames} frames");
     }
 
     struct HoverListenerLayoutTestView {

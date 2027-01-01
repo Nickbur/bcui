@@ -22,6 +22,7 @@ How this fork is put together, what each patch is for, and how to move it to a n
 | `test(renderers): read back the pixels around a native view`     | has `NativeView` on Windows                      |
 | `feat(renderers): blur what is painted behind an element`        | has a backdrop blur                              |
 | `test: stop tests from depending on a machine's speed`           | contains commit `7a328bd9`                       |
+| `fix(gpui): lay out hover styles by the pointer's real position` | contains commit `941d56ef`                       |
 | `chore: add bcui's own files`                                    | stays                                            |
 
 ### NativeView on Windows
@@ -72,6 +73,25 @@ GPUI holds the app during the callback, so set a flag there and show the window 
 GPUI's pull request 348 at commit `7a328bd9`, Lukas Wirth is the author, without its change to `AGENTS.md`. Seven tests
 slept to wait for other work or expected a sleep to end on time. On GitHub's macOS machine a sleep of 10 ms took 79 ms,
 and the check that allowed 40 ms failed. Now the tests wait for each other and compare the order of events.
+
+### Hover styles
+
+GPUI applies a hover style twice per frame. Paint asks what is under the pointer now and decides the background. Layout
+decides sizes and the text color that children inherit, and it read a flag that only mouse moves updated. When a list
+scrolled, a key was pressed or an element had no hover style for a while, the flag kept its old value, and the text got
+the hover color on a background without hover. Now paint corrects the flag and has the view laid out once more.
+
+GPUI fixed it after 0.3.0 in pull requests 1276 (commit `941d56ef`, Veykril is the author) and 948 (commit `3b15555f`,
+ignito-pg is the author). Both build on code that 0.3.0 doesn't have, so this patch is a smaller one. Its idea, to
+correct the flag in paint, comes from the branch `fix/hover-styles-follow-hit-test` by francislavoie, at commit
+`682fc720`.
+
+- The frame in which the answer changes still has the old layout. The next one is right.
+- A hover style that moves its element from under the pointer gets two corrections, then the element stays without hover
+  until the pointer moves.
+- A view drawn from the cache (`AnyView::cached`) isn't painted again, so it keeps its hover styles until something
+  redraws it. Pull request 1276 covers that too.
+- An element without an ID has no flag. Layout never applies its hover style, as before.
 
 ## Adding a patch
 
@@ -128,7 +148,8 @@ These tests cover the patches:
   and on Windows with Direct3D 11.
 - `crates/gpui_platform_macos/tests/quit_request.rs` starts a real app and sends it the quit request that the Dock sends,
   `reopen.rs` next to it the request to open again.
-- Unit tests next to the code: `scene.rs`, `style.rs`, `app/quit_request.rs`, `window/native_views.rs`.
+- Unit tests next to the code: `scene.rs`, `style.rs`, `app/quit_request.rs`, `window/native_views.rs`, and the tests of
+  hover styles in `elements/div.rs`.
 
 Look at these by eye after moving to a new release:
 
