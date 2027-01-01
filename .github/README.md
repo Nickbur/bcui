@@ -17,6 +17,7 @@ Industries.
 | `App::on_quit_requested` answers a quit from the Dock or a log out                      | macOS                 | Mine                                                                                 |
 | `Application::on_reopen` also runs when the app was hidden or stayed behind another one | macOS                 | Mine                                                                                 |
 | `Styled::backdrop_blur` blurs what is painted behind an element                         | macOS, Windows, Linux | [Pull request 999](https://github.com/zed-industries/gpui/pull/999) by eknis, open   |
+| `hover` styles stay in step with the pointer when content moves or a key is pressed     | All                   | Mine, like [pull request 1276](https://github.com/zed-industries/gpui/pull/1276)     |
 
 Each patch is one commit with its tests, so it can be dropped when GPUI gets the same thing. [BCUI.md](../BCUI.md) has
 the reason for every patch, when it goes away, and how I move to a new GPUI release.
@@ -29,9 +30,9 @@ version. An app keeps depending on `gpui` 0.3.0, or on something built on it suc
 
 ```toml
 [patch.crates-io]
-gpui = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui-macros = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
-gpui_platform = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.1" }
+gpui = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui-macros = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
+gpui_platform = { git = "https://github.com/Nickbur/bcui", tag = "v0.3.0-bcui.2" }
 ```
 
 [BCUI.md](../BCUI.md#connecting-an-app) has the full list of 18 crates. A published tag never moves.
