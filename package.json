@@ -4,11 +4,24 @@
     "version": "0.3.0",
     "license": "Apache-2.0",
     "type": "module",
-    "description": "Command list for bcui, a fork of GPUI with a short set of patches on top of each release.",
+    "description": "Command list for bcui, a fork of GPUI with a short set of patches: cargo, plus the Node tools that check formatting and copy.",
     "scripts": {
-        "fix": "cargo fmt --all",
-        "build": "node scripts/unslop-check.mjs && cargo fmt --all --check && cargo clippy --locked --workspace --all-targets --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit -- -D warnings && cargo nextest run --locked --workspace --no-fail-fast --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit && cargo test --locked --workspace --doc --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit",
-        "re-install-deps": "cargo clean && cargo build"
+        "fix": "prettier --write --log-level warn . && cargo fmt --all && cargo clippy --fix --allow-dirty --allow-staged --locked --workspace --all-targets --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit",
+        "build": "prettier --check . && node scripts/unslop-check.mjs && cargo fmt --all --check && cargo clippy --locked --workspace --all-targets --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit -- -D warnings && cargo deny check licenses bans sources && vitest run && cargo test --locked --workspace --doc --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit && cargo llvm-cov clean --workspace && cargo llvm-cov nextest --locked --workspace --no-report --no-fail-fast --features gpui_platform/runtime_shaders,gpui_platform/test-support,gpui_platform/font-kit && cargo llvm-cov report --lcov --output-path target/llvm-cov.lcov && node scripts/coverage-check.mjs target/llvm-cov.lcov && cargo build --locked --workspace --release --features gpui_platform/runtime_shaders,gpui_platform/font-kit",
+        "re-install-deps": "cargo clean && cargo build",
+        "prepare": "husky || exit 0"
+    },
+    "devDependencies": {
+        "@vitest/coverage-v8": "5.1.2",
+        "husky": "9.1.7",
+        "lint-staged": "17.7.1",
+        "prettier": "3.10.3",
+        "vite": "8.4.6",
+        "vitest": "5.1.2"
+    },
+    "lint-staged": {
+        "*.rs": "rustfmt --edition 2024",
+        "*": "prettier --write --ignore-unknown"
     },
     "engines": {
         "node": ">=24.16.0"

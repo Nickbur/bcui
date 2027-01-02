@@ -1,0 +1,3 @@
+# Files the pre-commit guard lets through above 2 MB (one shell glob per line; * also matches /).
+# An animated picture of GPUI's examples.
+crates/gpui/examples/image/black-cat-typing.gif

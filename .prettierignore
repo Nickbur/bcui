@@ -1,0 +1,13 @@
+# GPUI's files keep the form they have there: reformatted, they would conflict with every new release. Only what bcui
+# adds is formatted, so a new file of its own in the root needs a line here.
+/*
+!/.github/
+!/.vscode/
+!/scripts/
+!/.prettierrc.json
+!/package.json
+!/unslop.config.json
+!/vitest.config.mjs
+
+# Markdown is re-indented separately: Prettier would re-align every table
+*.md

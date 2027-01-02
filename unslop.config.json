@@ -2,16 +2,23 @@
     "roots": [
         ".github",
         "BCUI.md",
+        "deny.toml",
         "package.json",
         "scripts",
+        "vitest.config.mjs",
         "crates/gpui/examples/backdrop_blur.rs",
+        "crates/gpui/examples/native_view_win32_edit.rs",
         "crates/gpui/src/app/quit_request.rs",
         "crates/gpui_platform/tests",
+        "crates/gpui_platform_apple/src/metal_blur.rs",
         "crates/gpui_platform_macos/src/platform/quit_request.rs",
-        "crates/gpui_platform_macos/tests"
+        "crates/gpui_platform_macos/tests",
+        "crates/gpui_platform_windows/src/window/native_views.rs",
+        "crates/gpui_platform_windows/tests",
+        "crates/gpui_renderer_d3d11/src/directx_blur.rs"
     ],
-    "extensions": [".mjs", ".json", ".md", ".yml", ".rs"],
-    "exclude": [],
+    "extensions": [".mjs", ".json", ".md", ".yml", ".rs", ".toml"],
+    "exclude": ["scripts/unslop-check.test.mjs"],
     "copy": [".github", "BCUI.md"],
     "allowWords": [],
     "allowedFonts": []

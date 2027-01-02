@@ -333,6 +333,10 @@ impl Drop for Attachment {
     fn drop(&mut self) {
         if let Some(window) = self.window.upgrade() {
             let native_views = &window.state.native_views;
+            // The window only takes the keyboard from a view that is still in the list.
+            if native_views.focused.get() == Some(self.id) {
+                native_views.set_focused(window.hwnd, None);
+            }
             native_views
                 .views
                 .borrow_mut()
@@ -341,9 +345,6 @@ impl Drop for Attachment {
                 .shown
                 .borrow_mut()
                 .retain(|(id, _)| *id != self.id);
-            if native_views.focused.get() == Some(self.id) {
-                native_views.set_focused(window.hwnd, None);
-            }
             if native_views.disabled.get() == Some(self.hwnd) {
                 native_views.disabled.set(None);
                 // SAFETY: Enabling fails harmlessly if the window has been destroyed.

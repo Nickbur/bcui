@@ -33,6 +33,9 @@ on Windows as well. The patch is pull request 407 at commit `a05bcd67`, whydnxx 
 - It needs DirectComposition, so it doesn't work with `GPUI_DISABLE_DIRECT_COMPOSITION` set.
 - Once a window has a native view, its child windows that aren't native views stop showing.
 - The author hasn't tried it on Windows 10. Check it there before relying on it.
+- One fix of mine is on top of the pull request: a dropped view that had the keyboard gives it back to the window. Without
+  it the hidden view kept the keyboard, and the window got no keys. `the_keyboard_follows_the_focus` shows whether a newer
+  version of the pull request still needs the fix.
 - The pull request has moved on: from `bb68b0b1` it follows the mouse with a 16 ms timer, because GPUI's `main` no longer
   redraws on every vsync. 0.3.0 does, so this patch follows the mouse once per frame. For a later GPUI release take the
   newer version of the pull request.
@@ -56,8 +59,8 @@ eknis is the author, moved to 0.3.0 by hand.
 - The blurred area is opaque. Over a native view the blur sees black, because the system puts the native view there after
   GPUI has drawn. The same goes for a place where a window with a transparent background has nothing painted.
 - In a layer (`Window::paint_layer`) a blur splits the layer, like a native view does.
-- On Linux the code compiles and its shader is validated, but I haven't looked at the result: my apps run on macOS and
-  Windows.
+- The renderer of Linux is tested on macOS and Windows, where wgpu draws with Metal and Direct3D 12: the pixel tests run
+  with it as well. I haven't looked at it on a Linux machine, because my apps run on macOS and Windows.
 
 ### Opening the app again
 
@@ -123,9 +126,11 @@ Move when GPUI Kit does. A patched crate is used only if its version is the one 
    ```
 
    A conflict is a place that both GPUI and a patch changed. `.github` stays mine:
-   `git rm -rqf .github && git checkout HEAD -- .github`. So do `.gitattributes` and `.editorconfig`.
+   `git rm -rqf .github && git checkout HEAD -- .github`. So do `.gitattributes` and `.editorconfig`. The pre-commit
+   hook refuses a file over 2 MB: one that came with the release gets a line in `.husky/large-files.txt`.
 4. Add the newer versions of the patches taken out in step 2, a commit each, and the tests of those that gave way to
-   GPUI's version. Change the versions in `package.json`, in `.github/README.md` and here.
+   GPUI's version. Change the versions in `package.json`, in `.github/README.md` and here. The one in `package.json`
+   also names the commit that the coverage gate compares with.
 5. Compare the crates in the new `Cargo.toml` with the list below. A new crate that GPUI Kit pulls in needs a line too:
    without it an app would build two copies of GPUI.
 6. Run the checks below, push `develop` and wait until CI is green on macOS and Windows. Merge it into `main` through a
@@ -151,18 +156,38 @@ Every patch has to be put on top again with each release, so keep one only where
 
 ## Checks
 
-`npm run build` checks the format, runs Clippy with warnings as errors and all the tests of the workspace. It works on
-macOS and on Windows, and CI runs it on both. On macOS it compiles the Metal shaders at run time, so the Metal Toolchain
-isn't needed.
+`npm install` after cloning brings the Node tools and turns on the Git hooks. `npm run build` is the whole gate. It works
+on macOS and on Windows, and CI runs it on both:
 
-The tests need [cargo-nextest](https://nexte.st) (`cargo install cargo-nextest --locked`), as in GPUI's own CI: it gives
-every test a process of its own. GPUI's profiler keeps its frames in one list per process, so under `cargo test` a frame
-of one test now and then gets into the measurement of another.
+1. Prettier and the unslop check, over the files bcui adds. GPUI's files keep the form they have there, or every release
+   would conflict with them: `.prettierignore` and `unslop.config.json` list mine.
+2. rustfmt and Clippy with warnings as errors, over everything.
+3. `cargo deny` (`deny.toml`): the licenses and the sources of all dependencies, for every platform GPUI has a backend
+   for. The list of licenses is the one of my apps.
+4. Vitest for `scripts/`, and the tests of the workspace.
+5. The coverage gate, `scripts/coverage-check.mjs`: at least 80% of the lines that bcui adds to GPUI or changes in it have
+   to run in the tests. macOS and Windows each judge the patches that run there.
+6. A release build. On Windows it compiles the shaders the way apps ship them.
+
+`npm run fix` repairs what the first two can repair by themselves.
+
+The tools come with `cargo install cargo-deny cargo-llvm-cov cargo-nextest --locked`. The tests need
+[cargo-nextest](https://nexte.st), as in GPUI's own CI: it gives every test a process of its own. GPUI's profiler keeps
+its frames in one list per process, so under `cargo test` a frame of one test now and then gets into the measurement of
+another. On macOS the Metal shaders are compiled at run time, so the Metal Toolchain isn't needed.
+
+The hooks in `.husky` are those of my other repositories. Before a commit they look for files that got in by accident and
+format what is staged. The first line of a message has to follow Conventional Commits. The commit `GPUI <version>` is
+made with `git commit-tree`, which runs no hooks, and the messages that `git merge` and `git revert` write pass.
 
 These tests cover the patches:
 
 - `crates/gpui_platform/tests/native_view.rs` and `backdrop_blur.rs` draw a scene and compare pixels, on macOS with Metal
-  and on Windows with Direct3D 11.
+  and on Windows with Direct3D 11. The blur is drawn a second time by the renderer of Linux, which wgpu runs on Metal and
+  Direct3D 12.
+- `crates/gpui_platform_windows/tests/native_views.rs` opens a GPUI window with native views in it, and checks where they
+  are and which window gets the mouse and the keyboard. The tests open windows for a moment, one of them under the
+  cursor, and never move the mouse.
 - `crates/gpui_platform_macos/tests/quit_request.rs` starts a real app and sends it the quit request that the Dock sends,
   `reopen.rs` next to it the request to open again.
 - Unit tests next to the code: `scene.rs`, `style.rs`, `app/quit_request.rs`, `window/native_views.rs`, and the tests of

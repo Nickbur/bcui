@@ -7,7 +7,8 @@
 
 use anyhow::Result;
 use gpui::{
-    BorderStyle, Bounds, ContentMask, Corners, DevicePixels, Edges, Hsla, Point, Quad, Scene, Size,
+    BorderStyle, Bounds, ContentMask, Corners, DevicePixels, Edges, Hsla, PlatformHeadlessRenderer,
+    Point, Quad, Scene, Size,
 };
 use image::RgbaImage;
 
@@ -19,35 +20,40 @@ pub const RED: [u8; 4] = [255, 0, 0, 255];
 pub const BLUE: [u8; 4] = [0, 0, 255, 255];
 pub const WHITE: [u8; 4] = [255, 255, 255, 255];
 
-#[cfg(not(target_os = "windows"))]
-pub struct TestRenderer(Box<dyn gpui::PlatformHeadlessRenderer>);
+type Draw = dyn FnMut(&Scene, Size<DevicePixels>) -> Result<RgbaImage>;
 
-#[cfg(not(target_os = "windows"))]
+pub struct TestRenderer(Box<Draw>);
+
+/// The renderer of this platform and the one of Linux. wgpu draws with Metal and Direct3D 12 too, so
+/// its code is tested without a Linux machine.
+pub fn renderers() -> Result<Vec<TestRenderer>> {
+    Ok(vec![
+        TestRenderer::new()?,
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        TestRenderer::headless(Box::new(gpui_renderer_wgpu::WgpuHeadlessRenderer::new()?)),
+    ])
+}
+
 impl TestRenderer {
+    fn headless(mut renderer: Box<dyn PlatformHeadlessRenderer>) -> Self {
+        Self(Box::new(move |scene, size| {
+            renderer.render_scene_to_image(scene, size)
+        }))
+    }
+
+    #[cfg(not(target_os = "windows"))]
     pub fn new() -> Result<Self> {
         use anyhow::Context as _;
 
-        Ok(Self(
+        Ok(Self::headless(
             gpui_platform::current_headless_renderer()?
                 .context("this platform has no headless renderer")?,
         ))
     }
 
-    pub fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<RgbaImage> {
-        self.0.render_scene_to_image(scene, size)
-    }
-}
-
-/// Direct3D 11 has no renderer without a window, so this one belongs to a window that is never
-/// shown.
-#[cfg(target_os = "windows")]
-pub struct TestRenderer {
-    renderer: gpui_renderer_d3d11::D3D11Renderer,
-    window: windows::Win32::Foundation::HWND,
-}
-
-#[cfg(target_os = "windows")]
-impl TestRenderer {
+    /// Direct3D 11 has no renderer without a window, so this one belongs to a window that is never
+    /// shown.
+    #[cfg(target_os = "windows")]
     pub fn new() -> Result<Self> {
         use gpui_renderer_d3d11::{D3D11Session, FontRenderingParams};
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -56,7 +62,7 @@ impl TestRenderer {
         use windows::core::w;
 
         // SAFETY: "STATIC" is a window class that every process has.
-        let window = unsafe {
+        let window = HiddenWindow(unsafe {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 w!("STATIC"),
@@ -71,9 +77,9 @@ impl TestRenderer {
                 None,
                 None,
             )?
-        };
-        let renderer = D3D11Session::new(true)?.create_renderer(
-            window,
+        });
+        let mut renderer = D3D11Session::new(true)?.create_renderer(
+            window.0,
             FontRenderingParams {
                 gamma_ratios: [0.; 4],
                 grayscale_enhanced_contrast: 0.,
@@ -81,21 +87,27 @@ impl TestRenderer {
                 is_bgr: false,
             },
         )?;
-        Ok(Self { renderer, window })
+        Ok(Self(Box::new(move |scene, size| {
+            // The window has to live as long as its renderer.
+            let _window = &window;
+            renderer.resize(size);
+            renderer.render_to_image(scene, gpui::WindowBackgroundAppearance::Opaque)
+        })))
     }
 
     pub fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> Result<RgbaImage> {
-        self.renderer.resize(size);
-        self.renderer
-            .render_to_image(scene, gpui::WindowBackgroundAppearance::Opaque)
+        (self.0)(scene, size)
     }
 }
 
 #[cfg(target_os = "windows")]
-impl Drop for TestRenderer {
+struct HiddenWindow(windows::Win32::Foundation::HWND);
+
+#[cfg(target_os = "windows")]
+impl Drop for HiddenWindow {
     fn drop(&mut self) {
         // SAFETY: The window was created by this thread and nothing else destroys it.
-        unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.window) }.ok();
+        unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(self.0) }.ok();
     }
 }
 
